@@ -1,0 +1,82 @@
+{
+  "function": "funcion_a_3.py",
+  "parameters": {
+    "population_size": 10,
+    "difference_threshold": 0.05,
+    "max_generations": 500,
+    "mutation_variability": 3.0,
+    "generations_elapsed": 500
+  },
+  "members": [
+    {
+      "variables": [
+        1.165637
+      ],
+      "fitness": 0.724611,
+      "genes": "1000111011101011"
+    },
+    {
+      "variables": [
+        1.108263
+      ],
+      "fitness": 0.722654,
+      "genes": "1000111000101111"
+    },
+    {
+      "variables": [
+        0.989548
+      ],
+      "fitness": 0.705903,
+      "genes": "1000110010101010"
+    },
+    {
+      "variables": [
+        0.931258
+      ],
+      "fitness": 0.691323,
+      "genes": "1000101111101011"
+    },
+    {
+      "variables": [
+        0.771344
+      ],
+      "fitness": 0.630001,
+      "genes": "1000100111011111"
+    },
+    {
+      "variables": [
+        0.730449
+      ],
+      "fitness": 0.609435,
+      "genes": "1000100101011001"
+    },
+    {
+      "variables": [
+        0.695964
+      ],
+      "fitness": 0.590608,
+      "genes": "1000100011101000"
+    },
+    {
+      "variables": [
+        7.069047
+      ],
+      "fitness": 0.070796,
+      "genes": "1101101001111011"
+    },
+    {
+      "variables": [
+        3.397116
+      ],
+      "fitness": 0.018805,
+      "genes": "1010101101111011"
+    },
+    {
+      "variables": [
+        -9.461967
+      ],
+      "fitness": -0.000146,
+      "genes": "0000011011100011"
+    }
+  ]
+}
