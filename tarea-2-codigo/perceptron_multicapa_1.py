@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 # El enunciado no pide al usuario escoger una tasa de aprendizaje y tampoco
 # incluye este valor entre los hiperparametros del archivo de red. Por eso se
 # usa una tasa fija y documentada aqui.
-TASA_APRENDIZAJE = 0.5
+TASA_APRENDIZAJE = 0.1
 
 # Semilla fija para que crear dos veces la misma arquitectura produzca pesos
 # iniciales reproducibles. Esto facilita estudiar y explicar los resultados.
@@ -106,12 +106,30 @@ def cargar_datos_csv(ruta):
     entradas = datos[:, :-1]
     clases = datos[:, -1]
 
+    if (
+        not np.isfinite(entradas).all()
+        or not np.isfinite(clases).all()
+    ):
+        raise ValueError(
+            "El archivo contiene valores NaN o infinitos."
+        )
+
     if encabezado is None or len(encabezado) != datos.shape[1]:
         encabezado = ["x" + str(i + 1) for i in range(entradas.shape[1])]
         encabezado.append("y")
 
     return entradas, clases, encabezado
 
+def read_dataset(filename):
+    """Lee un dataset CSV y devuelve entradas, etiquetas y clases."""
+    entradas, etiquetas, _ = cargar_datos_csv(filename)
+
+    clases = sorted(
+        float(valor)
+        for valor in np.unique(etiquetas)
+    )
+
+    return entradas, etiquetas, clases
 
 def clases_ordenadas(vector_clases):
     """Devuelve las clases distintas en orden ascendente como una lista."""
@@ -274,61 +292,95 @@ class PerceptronMulticapa:
         return np.argmax(probabilidades, axis=1)
 
     def entrenar(self, entradas, objetivos_one_hot, numero_epocas):
-        """Entrena la red mediante retropropagacion y descenso de gradiente.
-
-        La retropropagacion se implementa manualmente. NumPy solamente realiza
-        las multiplicaciones de matrices; no realiza el aprendizaje por nosotros.
+        """Entrena la red mediante retropropagacion.
+        Los ejemplos se presentan en orden aleatorio y los pesos se
+        actualizan despues de cada ejemplo.
         """
+
         errores_por_epoca = []
         cantidad_ejemplos = entradas.shape[0]
 
+        generador = np.random.default_rng(
+            SEMILLA_ALEATORIA + self.epocas_acumuladas
+        )
+
         for _ in range(numero_epocas):
-            # -------------------------------------------------------------
-            # 1) FORWARD PASS
-            # -------------------------------------------------------------
-            activaciones = self.alimentacion_hacia_delante(entradas)
-            predicciones = activaciones[-1]
 
-            error = entropia_cruzada(predicciones, objetivos_one_hot)
-            errores_por_epoca.append(error)
+            # Mezclar los ejemplos en cada epoca.
+            orden = generador.permutation(cantidad_ejemplos)
 
-            # -------------------------------------------------------------
-            # 2) BACKPROPAGATION
-            # -------------------------------------------------------------
-            # Para softmax + entropia cruzada, la derivada final se simplifica
-            # a prediccion - objetivo.
-            delta = (predicciones - objetivos_one_hot) / cantidad_ejemplos
-            gradientes = [None] * len(self.pesos)
+            for indice in orden:
 
-            # Recorremos las capas desde la salida hacia la entrada.
-            indice_capa = len(self.pesos) - 1
+                # Se mantiene dimension 2D: (1, numero_de_entradas)
+                entrada_actual = entradas[indice:indice + 1]
+                objetivo_actual = objetivos_one_hot[indice:indice + 1]
 
-            while indice_capa >= 0:
-                activacion_anterior = activaciones[indice_capa]
-                gradientes[indice_capa] = activacion_anterior.T @ delta
-
-                # Si aun hay una capa oculta anterior, propagamos su error.
-                if indice_capa > 0:
-                    error_anterior = delta @ self.pesos[indice_capa].T
-                    activacion_oculta = activaciones[indice_capa]
-                    delta = (
-                        error_anterior *
-                        derivada_sigmoide(activacion_oculta)
-                    )
-
-                indice_capa -= 1
-
-            # -------------------------------------------------------------
-            # 3) ACTUALIZACION DE PESOS
-            # -------------------------------------------------------------
-            for i in range(len(self.pesos)):
-                self.pesos[i] = (
-                    self.pesos[i] -
-                    TASA_APRENDIZAJE * gradientes[i]
+                # ---------------------------------------------------------
+                # 1) FORWARD PASS
+                # ---------------------------------------------------------
+                activaciones = self.alimentacion_hacia_delante(
+                    entrada_actual
                 )
 
-        # Es importante acumular, no reemplazar, para que entrenamientos
-        # posteriores queden reflejados en el hiperparametro e.
+                prediccion = activaciones[-1]
+
+                # ---------------------------------------------------------
+                # 2) BACKPROPAGATION
+                # ---------------------------------------------------------
+                # Softmax + entropia cruzada:
+                # delta de salida = prediccion - objetivo
+                delta = prediccion - objetivo_actual
+
+                gradientes = [None] * len(self.pesos)
+
+                for indice_capa in range(
+                        len(self.pesos) - 1,
+                        -1,
+                        -1):
+
+                    activacion_anterior = activaciones[indice_capa]
+
+                    gradientes[indice_capa] = (
+                        activacion_anterior.T @ delta
+                    )
+
+                    # Propagar el error hacia la capa anterior.
+                    if indice_capa > 0:
+
+                        error_anterior = (
+                            delta @ self.pesos[indice_capa].T
+                        )
+
+                        activacion_oculta = activaciones[indice_capa]
+
+                        delta = (
+                            error_anterior *
+                            derivada_sigmoide(activacion_oculta)
+                        )
+
+                # ---------------------------------------------------------
+                # 3) ACTUALIZAR PESOS
+                # ---------------------------------------------------------
+                for i in range(len(self.pesos)):
+                    self.pesos[i] -= (
+                        TASA_APRENDIZAJE *
+                        gradientes[i]
+                    )
+
+            # -------------------------------------------------------------
+            # ERROR AL FINAL DE LA EPOCA
+            # -------------------------------------------------------------
+            predicciones_epoca = (
+                self.alimentacion_hacia_delante(entradas)[-1]
+            )
+
+            error_epoca = entropia_cruzada(
+                predicciones_epoca,
+                objetivos_one_hot
+            )
+
+            errores_por_epoca.append(error_epoca)
+
         self.epocas_acumuladas += numero_epocas
 
         return errores_por_epoca
@@ -352,7 +404,7 @@ class PerceptronMulticapa:
           tipo,capa,posicion,peso_0,...,peso_(c-1)
 
         donde c = max(u, b).
-        """x
+        """
         if not ruta.lower().endswith(".csv"):
             ruta += ".csv"
 
@@ -685,6 +737,254 @@ def mostrar_tres_graficos_prueba(
 
     plt.show()
     plt.close("all")
+
+# =============================================================================
+# INTERFAZ DE GRAFICOS PARA VALIDACION AUTOMATICA
+# =============================================================================
+
+def show_results(
+        inputs,
+        labels,
+        predictions,
+        classes,
+        losses=None,
+        first_epoch=1):
+    """Muestra los tres resultados en una sola figura."""
+
+    figure = plt.figure(
+        figsize=(15, 5),
+        constrained_layout=True
+    )
+
+    try:
+        _draw_results(
+            figure,
+            inputs,
+            labels,
+            predictions,
+            classes,
+            losses,
+            first_epoch
+        )
+
+        plt.show()
+
+    finally:
+        plt.close(figure)
+
+
+def _draw_results(
+        figure,
+        inputs,
+        labels,
+        predictions,
+        classes,
+        losses,
+        first_epoch):
+    """Dibuja datos, predicciones y error en tres paneles."""
+
+    inputs = np.asarray(inputs)
+    labels = np.asarray(labels)
+    predictions = np.asarray(predictions)
+
+    # ---------------------------------------------------------
+    # PANEL 1: DATOS
+    # ---------------------------------------------------------
+    if inputs.shape[1] >= 3:
+        eje_datos = figure.add_subplot(
+            1, 3, 1,
+            projection="3d"
+        )
+
+        puntos = eje_datos.scatter(
+            inputs[:, 0],
+            inputs[:, 1],
+            inputs[:, 2],
+            c=labels,
+            cmap="viridis"
+        )
+
+        eje_datos.set_zlabel("Entrada 3")
+
+    else:
+        eje_datos = figure.add_subplot(1, 3, 1)
+
+        if inputs.shape[1] >= 2:
+            puntos = eje_datos.scatter(
+                inputs[:, 0],
+                inputs[:, 1],
+                c=labels,
+                cmap="viridis"
+            )
+        else:
+            puntos = eje_datos.scatter(
+                np.arange(len(inputs)),
+                inputs[:, 0],
+                c=labels,
+                cmap="viridis"
+            )
+
+    eje_datos.set_title("Datos por clase real")
+    eje_datos.set_xlabel("Entrada 1")
+
+    if inputs.shape[1] >= 2:
+        eje_datos.set_ylabel("Entrada 2")
+
+    figure.colorbar(
+        puntos,
+        ax=eje_datos,
+        label="Clase real",
+        shrink=0.75
+    )
+
+    # ---------------------------------------------------------
+    # PANEL 2: CORRECTOS / INCORRECTOS
+    # ---------------------------------------------------------
+    eje_predicciones = figure.add_subplot(1, 3, 2)
+
+    correctos = predictions == labels
+
+    colores = np.where(
+        correctos,
+        "green",
+        "red"
+    )
+
+    eje_predicciones.scatter(
+        np.arange(len(labels)),
+        predictions,
+        c=colores
+    )
+
+    eje_predicciones.scatter(
+        np.arange(len(labels)),
+        labels,
+        facecolors="none",
+        edgecolors="blue"
+    )
+
+    eje_predicciones.set_title(
+        "Predicciones correctas: "
+        + format(np.mean(correctos), ".1%")
+    )
+
+    eje_predicciones.set_xlabel("Ejemplo")
+    eje_predicciones.set_ylabel("Clase")
+    eje_predicciones.grid(alpha=0.2)
+
+    # ---------------------------------------------------------
+    # PANEL 3: ERROR O MATRIZ DE CONFUSION
+    # ---------------------------------------------------------
+    eje_error = figure.add_subplot(1, 3, 3)
+
+    if losses is not None:
+
+        epocas = range(
+            first_epoch,
+            first_epoch + len(losses)
+        )
+
+        eje_error.plot(
+            epocas,
+            losses
+        )
+
+        eje_error.set_title("Error de entrenamiento")
+        eje_error.set_xlabel("Epoca")
+        eje_error.set_ylabel("Error")
+        eje_error.grid(alpha=0.2)
+
+    else:
+
+        mapa_clases = {
+            clase: indice
+            for indice, clase in enumerate(classes)
+        }
+
+        matriz = np.zeros(
+            (len(classes), len(classes)),
+            dtype=int
+        )
+
+        for real, predicha in zip(labels, predictions):
+            matriz[
+                mapa_clases[real],
+                mapa_clases[predicha]
+            ] += 1
+
+        imagen = eje_error.matshow(
+            matriz,
+            cmap="Blues"
+        )
+
+        eje_error.set_title(
+            "Matriz de confusion",
+            pad=18
+        )
+
+        eje_error.set_xlabel("Predicha")
+        eje_error.set_ylabel("Real")
+
+        eje_error.set_xticks(
+            range(len(classes)),
+            labels=[
+                formatear_etiqueta(c)
+                for c in classes
+            ]
+        )
+
+        eje_error.set_yticks(
+            range(len(classes)),
+            labels=[
+                formatear_etiqueta(c)
+                for c in classes
+            ]
+        )
+
+        for fila in range(len(classes)):
+            for columna in range(len(classes)):
+                eje_error.text(
+                    columna,
+                    fila,
+                    str(matriz[fila, columna]),
+                    ha="center",
+                    va="center"
+                )
+
+        figure.colorbar(
+            imagen,
+            ax=eje_error,
+            fraction=0.046,
+            pad=0.04
+        )
+
+
+def display_results(
+        inputs,
+        labels,
+        predictions,
+        classes,
+        losses=None,
+        first_epoch=1):
+    """Muestra resultados sin permitir que un fallo grafico cierre el programa."""
+
+    try:
+        show_results(
+            inputs,
+            labels,
+            predictions,
+            classes,
+            losses,
+            first_epoch
+        )
+
+    except Exception as error:
+        print(
+            "No se pudieron mostrar los graficos:",
+            error
+        )
+
+        plt.close("all")
 
 
 # =============================================================================
