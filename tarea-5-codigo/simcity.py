@@ -1,35 +1,15 @@
-"""Text-mode cellular automaton inspired by the original SimCity.
+"""Text-mode SimCity automaton by team LUMON-2627-1.
+Members: Alexander Ramírez, Mario Suso, Diego Mendez.
 
-Team: LUMON-2627-1
-Members (full names and student ID numbers): Alexander Ramirez 29611077, Mario Suso 30751403, Diego Mendez 30830746
-- TO COMPLETE BEFORE SUBMISSION (do not invent team members or ID numbers).
-
-Implementation decisions for underspecified assignment requirements:
-1. Distance <= 10 between zones is Manhattan distance between their nearest
-   occupied cells (minimum distance between 3x3 rectangular footprints).
-2. On a tick, each eligible condition provides one positive vote or two
-   negative votes PER matching road cell / neighboring zone. Grow one level
-   when positive > negative; shrink one level when negative > positive; on a
-   tie do not change. Growth is capped to [0, 27]. All votes are evaluated
-   from the previous tick state (synchronous updates).
-3. Road traffic at a cell is the sum of sqrt(level) for distinct orthogonally
-   adjacent zones; traffic from adjacent road cells propagates across the
-   network by taking 80% of the maximum previous-tick neighbor traffic.
-   We take the MAX between local traffic and propagated traffic, rather than
-   repeatedly summing neighboring road flows, to avoid artificial runaway.
-   This is an explicit choice because propagation is not mathematically
-   specified by the assignment. Traffic remains a nonnegative float.
-4. Traffic is formatted in 3 characters: vertical '|6|', horizontal '666',
-   crossing ':6:'. A two- or three-digit number occupies the whole cell.
-5. On tick zero, no zone or road was previously shrinking.
-6. A road may cross a perpendicular road, but may not overlap a parallel
-   road. All placements are checked before mutating the state.
-7. 29 columns x 3 characters plus a 2-character row label occupy 89 printed
-   characters. That is the smallest layout that displays all 29 complete
-   cells and labels on the required 16-line grid; the PDF also mentions 88.
-
-Only Python's standard library is required. The player-facing interface is
-in Spanish; code, identifiers, and comments are in English.
+Zone distance uses the Manhattan distance between the closest cells.
+Each match adds one growth vote or two shrink votes using the previous state.
+The higher total moves the level one step within 0–27. Ties leave it unchanged.
+Traffic takes the higher of the sum of square roots of adjacent zone levels
+(once per zone) and 80% of the highest previous adjacent road traffic.
+Adjacency is orthogonal. Traffic of 10 or more uses the full cell.
+At tick zero, no zone level or road traffic has decreased.
+Roads can cross perpendicularly. Parallel overlaps and out-of-bounds roads fail.
+Grid width is 89 characters: 29 three-character cells and a two-character row label.
 """
 
 from __future__ import annotations
@@ -298,10 +278,9 @@ class SimCity:
                 zone = self.occupied_zone_cell(row, col)
                 if zone is not None:
                     cells.append(self.render_zone_cell(zone, row, col))
-                elif (row, col) in self.roads:
-                    cells.append(self.render_road_cell(self.roads[(row, col)]))
                 else:
-                    cells.append("   ")
+                    road = self.roads.get((row, col))
+                    cells.append(self.render_road_cell(road) if road is not None else "   ")
             lines.append(f"{row + 1:>2}" + "".join(cells))
         return "\n".join(lines)
 
